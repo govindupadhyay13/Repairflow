@@ -1,0 +1,142 @@
+[
+  {
+    "customer_id": "CUST-001",
+    "name": "Aarav Sharma",
+    "phone": "+919811234501",
+    "location": {
+      "address": "100 Feet Road, Indiranagar, Bengaluru",
+      "latitude": 12.9784,
+      "longitude": 77.6408
+    },
+    "contact_preferences": {
+      "preferred_call_window": "09:00-11:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-002",
+    "name": "Priya Nair",
+    "phone": "+919845123402",
+    "location": {
+      "address": "4th Block, Koramangala, Bengaluru",
+      "latitude": 12.9352,
+      "longitude": 77.6245
+    },
+    "contact_preferences": {
+      "preferred_call_window": "11:00-13:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-003",
+    "name": "Rohan Kulkarni",
+    "phone": "+919822345603",
+    "location": {
+      "address": "ITPL Main Road, Whitefield, Bengaluru",
+      "latitude": 12.9698,
+      "longitude": 77.7500
+    },
+    "contact_preferences": {
+      "preferred_call_window": "14:00-16:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-004",
+    "name": "Ananya Iyer",
+    "phone": "+919840567804",
+    "location": {
+      "address": "27th Main Road, HSR Layout, Bengaluru",
+      "latitude": 12.9116,
+      "longitude": 77.6389
+    },
+    "contact_preferences": {
+      "preferred_call_window": "09:00-11:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-005",
+    "name": "Vikram Patel",
+    "phone": "+919825678905",
+    "location": {
+      "address": "8th Cross, Malleswaram, Bengaluru",
+      "latitude": 13.0068,
+      "longitude": 77.5692
+    },
+    "contact_preferences": {
+      "preferred_call_window": "16:00-18:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-006",
+    "name": "Sneha Verma",
+    "phone": "+919810789006",
+    "location": {
+      "address": "2nd Stage, BTM Layout, Bengaluru",
+      "latitude": 12.9166,
+      "longitude": 77.6101
+    },
+    "contact_preferences": {
+      "preferred_call_window": "11:00-13:00",
+      "voice_call_opt_out": true
+    }
+  },
+  {
+    "customer_id": "CUST-007",
+    "name": "Karthik Reddy",
+    "phone": "+919849890107",
+    "location": {
+      "address": "Phase 1, Electronic City, Bengaluru",
+      "latitude": 12.8452,
+      "longitude": 77.6602
+    },
+    "contact_preferences": {
+      "preferred_call_window": "14:00-16:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-008",
+    "name": "Meera Joshi",
+    "phone": "+919880901208",
+    "location": {
+      "address": "4th Block, Jayanagar, Bengaluru",
+      "latitude": 12.9308,
+      "longitude": 77.5838
+    },
+    "contact_preferences": {
+      "preferred_call_window": "16:00-18:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-009",
+    "name": "Arjun Malhotra",
+    "phone": "+919818012309",
+    "location": {
+      "address": "Outer Ring Road, Marathahalli, Bengaluru",
+      "latitude": 12.9591,
+      "longitude": 77.6974
+    },
+    "contact_preferences": {
+      "preferred_call_window": "18:00-20:00",
+      "voice_call_opt_out": false
+    }
+  },
+  {
+    "customer_id": "CUST-010",
+    "name": "Divya Chatterjee",
+    "phone": "+919830123410",
+    "location": {
+      "address": "New Town, Yelahanka, Bengaluru",
+      "latitude": 13.1007,
+      "longitude": 77.5963
+    },
+    "contact_preferences": {
+      "preferred_call_window": null,
+      "voice_call_opt_out": false
+    }
+  }
+]

@@ -1,0 +1,95 @@
+[
+  {
+    "technician_id": "TECH-001",
+    "name": "Rajesh Kumar",
+    "base_location": {
+      "address": "12th Main, Indiranagar, Bengaluru",
+      "latitude": 12.9716,
+      "longitude": 77.6412
+    },
+    "skills": [
+      "air_conditioner",
+      "refrigerator",
+      "water_purifier"
+    ],
+    "available_slots": [
+      "11:00-13:00",
+      "13:00-15:00",
+      "18:00-20:00"
+    ],
+    "working_hours": {
+      "start_time": "09:00",
+      "end_time": "20:00",
+      "working_days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat"
+      ]
+    }
+  },
+  {
+    "technician_id": "TECH-002",
+    "name": "Suresh Yadav",
+    "base_location": {
+      "address": "80 Feet Road, Koramangala, Bengaluru",
+      "latitude": 12.9345,
+      "longitude": 77.6266
+    },
+    "skills": [
+      "washing_machine",
+      "dishwasher",
+      "microwave"
+    ],
+    "available_slots": [
+      "09:00-11:00",
+      "11:00-13:00",
+      "14:00-16:00"
+    ],
+    "working_hours": {
+      "start_time": "09:00",
+      "end_time": "18:00",
+      "working_days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat"
+      ]
+    }
+  },
+  {
+    "technician_id": "TECH-003",
+    "name": "Manoj Pillai",
+    "base_location": {
+      "address": "11th Main, Jayanagar, Bengaluru",
+      "latitude": 12.9299,
+      "longitude": 77.5824
+    },
+    "skills": [
+      "television",
+      "microwave",
+      "air_conditioner"
+    ],
+    "available_slots": [
+      "11:00-13:00",
+      "14:00-16:00",
+      "18:00-20:00"
+    ],
+    "working_hours": {
+      "start_time": "10:00",
+      "end_time": "20:00",
+      "working_days": [
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ]
+    }
+  }
+]

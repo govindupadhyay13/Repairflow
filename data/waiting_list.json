@@ -1,0 +1,50 @@
+[
+  {
+    "customer_id": "CUST-101",
+    "name": "Nikhil Deshmukh",
+    "phone": "+919820111221",
+    "location": {
+      "address": "14th Main, HAL 2nd Stage, Indiranagar, Bengaluru",
+      "latitude": 12.9742,
+      "longitude": 77.6415
+    },
+    "queue_position": 1,
+    "waiting_status": "waiting"
+  },
+  {
+    "customer_id": "CUST-102",
+    "name": "Kavita Krishnan",
+    "phone": "+919841222332",
+    "location": {
+      "address": "6th Block, Koramangala, Bengaluru",
+      "latitude": 12.9381,
+      "longitude": 77.6219
+    },
+    "queue_position": 2,
+    "waiting_status": "waiting"
+  },
+  {
+    "customer_id": "CUST-103",
+    "name": "Siddharth Bansal",
+    "phone": "+919811333443",
+    "location": {
+      "address": "1st Sector, HSR Layout, Bengaluru",
+      "latitude": 12.9128,
+      "longitude": 77.6442
+    },
+    "queue_position": 3,
+    "waiting_status": "notified"
+  },
+  {
+    "customer_id": "CUST-104",
+    "name": "Pooja Hegde",
+    "phone": "+919845444554",
+    "location": {
+      "address": "3rd Block, Jayanagar, Bengaluru",
+      "latitude": 12.9279,
+      "longitude": 77.5855
+    },
+    "queue_position": 4,
+    "waiting_status": "waiting"
+  }
+]

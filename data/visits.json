@@ -1,0 +1,102 @@
+[
+  {
+    "visit_id": "VIS-001",
+    "customer_id": "CUST-001",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "09:00-11:00",
+    "technician_id": null,
+    "appliance_type": "air_conditioner",
+    "booking_status": "scheduled",
+    "confirmation_status": "pending"
+  },
+  {
+    "visit_id": "VIS-002",
+    "customer_id": "CUST-002",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "11:00-13:00",
+    "technician_id": null,
+    "appliance_type": "washing_machine",
+    "booking_status": "confirmed",
+    "confirmation_status": "confirmed"
+  },
+  {
+    "visit_id": "VIS-003",
+    "customer_id": "CUST-003",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "14:00-16:00",
+    "technician_id": null,
+    "appliance_type": "refrigerator",
+    "booking_status": "scheduled",
+    "confirmation_status": "pending"
+  },
+  {
+    "visit_id": "VIS-004",
+    "customer_id": "CUST-004",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "09:00-11:00",
+    "technician_id": null,
+    "appliance_type": "television",
+    "booking_status": "confirmed",
+    "confirmation_status": "confirmed"
+  },
+  {
+    "visit_id": "VIS-005",
+    "customer_id": "CUST-005",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "16:00-18:00",
+    "technician_id": null,
+    "appliance_type": "microwave",
+    "booking_status": "rescheduled",
+    "confirmation_status": "reschedule_requested"
+  },
+  {
+    "visit_id": "VIS-006",
+    "customer_id": "CUST-006",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "11:00-13:00",
+    "technician_id": null,
+    "appliance_type": "water_purifier",
+    "booking_status": "scheduled",
+    "confirmation_status": "pending"
+  },
+  {
+    "visit_id": "VIS-007",
+    "customer_id": "CUST-007",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "14:00-16:00",
+    "technician_id": null,
+    "appliance_type": "dishwasher",
+    "booking_status": "cancelled",
+    "confirmation_status": "declined"
+  },
+  {
+    "visit_id": "VIS-008",
+    "customer_id": "CUST-008",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "16:00-18:00",
+    "technician_id": null,
+    "appliance_type": "air_conditioner",
+    "booking_status": "scheduled",
+    "confirmation_status": "unreachable"
+  },
+  {
+    "visit_id": "VIS-009",
+    "customer_id": "CUST-009",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "16:00-18:00",
+    "technician_id": null,
+    "appliance_type": "refrigerator",
+    "booking_status": "confirmed",
+    "confirmation_status": "confirmed"
+  },
+  {
+    "visit_id": "VIS-010",
+    "customer_id": "CUST-010",
+    "appointment_date": "TOMORROW",
+    "preferred_slot": "11:00-13:00",
+    "technician_id": null,
+    "appliance_type": "washing_machine",
+    "booking_status": "scheduled",
+    "confirmation_status": "pending"
+  }
+]
