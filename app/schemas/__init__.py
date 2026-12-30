@@ -1,5 +1,10 @@
 """Pydantic data models and shared state schemas for RepairFlow AI."""
 
+from app.schemas.backfill import (
+    BackfillAttempt,
+    BackfillOutcomeStatus,
+    BackfillResult,
+)
 from app.schemas.call import CallEventType, CallLogEntry, CallSession
 from app.schemas.customer import (
     ContactPreferences,
@@ -21,6 +26,11 @@ from app.schemas.decision import (
     WaitingListOutcome,
 )
 from app.schemas.details import DetailAgentResult, RepairDetails
+from app.schemas.graph_state import (
+    HumanDecision,
+    HumanDecisionAction,
+    RepairGraphState,
+)
 from app.schemas.knowledge import (
     KnowledgeAgentAnswer,
     KnowledgeAgentResult,
@@ -46,6 +56,9 @@ from app.schemas.visit import (
 __all__ = [
     "AllocationStatus",
     "ApplianceType",
+    "BackfillAttempt",
+    "BackfillOutcomeStatus",
+    "BackfillResult",
     "BookingStatus",
     "CallEventType",
     "CallLogEntry",
@@ -61,12 +74,15 @@ __all__ = [
     "EscalationCase",
     "ExtractedDetails",
     "FinalDecision",
+    "HumanDecision",
+    "HumanDecisionAction",
     "KnowledgeAgentAnswer",
     "KnowledgeAgentResult",
     "Language",
     "Location",
     "PriorityLevel",
     "RepairDetails",
+    "RepairGraphState",
     "RepairState",
     "RetrievedChunk",
     "ScheduleDecision",

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Optional
+import threading
+from typing import Any, Iterator, Optional
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.repositories.mongo_repos import (
@@ -14,16 +17,23 @@ from app.repositories.mongo_repos import (
     HumanEscalationRepository,
 )
 from app.repositories.postgres_repos import (
+    BackfillRepository,
     CallResponseRepository,
     CustomerRepository,
     FinalScheduleRepository,
     VisitRepository,
 )
+from app.schemas.backfill import BackfillAttempt
 from app.schemas.call import CallSession
 from app.schemas.customer import Customer
 from app.schemas.decision import ScheduleDecision
 from app.schemas.details import DetailAgentResult
 from app.schemas.knowledge import KnowledgeAgentResult
+from app.schemas.visit import Visit
+
+
+_LOCAL_VACANCY_LOCKS_GUARD = threading.Lock()
+_LOCAL_VACANCY_LOCKS: dict[tuple[int, str], threading.Lock] = {}
 
 
 @dataclass
@@ -52,7 +62,10 @@ class PersistenceService:
         self._mongo_db = mongo_db
 
     def persist_call_outcome(
-        self, customer: Customer, call_session: CallSession
+        self,
+        customer: Customer,
+        call_session: CallSession,
+        visit: Optional[Visit] = None,
     ) -> PersistenceOutcome:
         """Persist Calling Agent outcome to PostgreSQL and transcript to MongoDB."""
         outcome = PersistenceOutcome()
@@ -60,6 +73,8 @@ class PersistenceService:
         try:
             with self._pg_session_factory() as session:
                 CustomerRepository(session).upsert(customer)
+                if visit is not None:
+                    VisitRepository(session).upsert(visit)
                 CallResponseRepository(session).save_call_session(call_session)
                 session.commit()
         except Exception as exc:
@@ -186,5 +201,118 @@ class PersistenceService:
         except Exception as exc:
             outcome.mongo_ok = False
             outcome.errors.append(f"MongoDB decision/escalation logging failed: {exc}")
+
+        return outcome
+
+    @contextmanager
+    def acquire_backfill_vacancy_lock(self, original_visit_id: str) -> Iterator[bool]:
+        """Acquire a non-blocking exclusive lock for backfilling a vacant visit.
+
+        Uses PostgreSQL session-level advisory locks (`pg_try_advisory_lock`) when
+        connected to PostgreSQL, and a per-engine in-process lock for SQLite tests.
+        """
+        engine = self._pg_session_factory.kw.get("bind")
+        if engine is not None and engine.dialect.name == "postgresql":
+            conn = engine.connect()
+            acquired = False
+            try:
+                acquired = bool(
+                    conn.execute(
+                        text("SELECT pg_try_advisory_lock(hashtext(:vid))"),
+                        {"vid": original_visit_id},
+                    ).scalar()
+                )
+                yield acquired
+            finally:
+                if acquired:
+                    try:
+                        conn.execute(
+                            text("SELECT pg_advisory_unlock(hashtext(:vid))"),
+                            {"vid": original_visit_id},
+                        )
+                    except Exception:
+                        pass
+                conn.close()
+            return
+
+        lock_key = (id(engine) if engine is not None else id(self._pg_session_factory), original_visit_id)
+        with _LOCAL_VACANCY_LOCKS_GUARD:
+            lock = _LOCAL_VACANCY_LOCKS.setdefault(lock_key, threading.Lock())
+        acquired = lock.acquire(blocking=False)
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                lock.release()
+
+    def persist_backfill_attempt(
+        self,
+        attempt: BackfillAttempt,
+        call_session: Optional[CallSession] = None,
+    ) -> PersistenceOutcome:
+        """Persist a waiting-list backfill outreach attempt and optional transcript."""
+        outcome = PersistenceOutcome()
+        try:
+            with self._pg_session_factory() as session:
+                BackfillRepository(session).record_attempt(attempt)
+                session.commit()
+        except Exception as exc:
+            outcome.postgres_ok = False
+            outcome.errors.append(f"PostgreSQL backfill attempt failed: {exc}")
+
+        if call_session is not None:
+            try:
+                CallTranscriptRepository(self._mongo_db).save_transcript(call_session)
+            except Exception as exc:
+                outcome.mongo_ok = False
+                outcome.errors.append(f"MongoDB backfill transcript failed: {exc}")
+
+        return outcome
+
+    def persist_backfill_replacement(
+        self,
+        *,
+        replacement_visit: Visit,
+        schedule_decision: ScheduleDecision,
+        attempt: BackfillAttempt,
+        call_session: Optional[CallSession] = None,
+        details_result: Optional[DetailAgentResult] = None,
+    ) -> PersistenceOutcome:
+        """Atomically persist backfill replacement in PostgreSQL and logs in MongoDB."""
+        outcome = PersistenceOutcome()
+        try:
+            with self._pg_session_factory() as session:
+                BackfillRepository(session).commit_replacement(
+                    replacement_visit=replacement_visit,
+                    schedule_decision=schedule_decision,
+                    attempt=attempt,
+                )
+                session.commit()
+        except Exception as exc:
+            outcome.postgres_ok = False
+            outcome.errors.append(f"PostgreSQL backfill replacement failed: {exc}")
+            return outcome
+
+        try:
+            if call_session is not None:
+                CallTranscriptRepository(self._mongo_db).save_transcript(call_session)
+            if details_result is not None:
+                ExtractedDetailsRepository(self._mongo_db).save_extracted_details(
+                    customer_id=replacement_visit.customer_id,
+                    visit_id=replacement_visit.visit_id,
+                    details=details_result.repair_details,
+                    call_id=call_session.call_id if call_session else None,
+                )
+            AgentDecisionLogRepository(self._mongo_db).save_decision_log(
+                visit_id=replacement_visit.visit_id,
+                customer_id=replacement_visit.customer_id,
+                agent_name="backfill_coordinator",
+                decision_status="replacement_scheduled",
+                decision_reason=f"Replaced {replacement_visit.replaces_visit_id}",
+                payload=replacement_visit.model_dump(mode="json"),
+            )
+        except Exception as exc:
+            outcome.mongo_ok = False
+            outcome.errors.append(f"MongoDB backfill logging failed: {exc}")
 
         return outcome

@@ -7,6 +7,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.state import CustomerChoice, RepairState
+from app.schemas.visit import ApplianceType
 
 REQUIRED_DETAIL_FIELDS: tuple[str, ...] = (
     "appliance_problem",
@@ -20,6 +21,10 @@ class RepairDetails(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    appliance_type: Optional[ApplianceType] = Field(
+        default=None,
+        description="Normalized appliance category when collected during intake.",
+    )
     appliance_problem: Optional[str] = Field(
         default=None,
         description="Appliance type and malfunction described by the customer.",
@@ -54,6 +59,10 @@ class RepairDetails(BaseModel):
     revision_reason: Optional[str] = Field(
         default=None,
         description="Reason for the customer's intent revision, if any.",
+    )
+    available_on_appointment_date: Optional[bool] = Field(
+        default=None,
+        description="Whether the customer confirmed availability on the appointment date.",
     )
 
     @model_validator(mode="after")

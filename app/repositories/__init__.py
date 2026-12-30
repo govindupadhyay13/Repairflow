@@ -7,6 +7,7 @@ from app.repositories.mongo_repos import (
     HumanEscalationRepository,
 )
 from app.repositories.postgres_repos import (
+    BackfillRepository,
     CallResponseRepository,
     CustomerRepository,
     DoubleBookingError,
@@ -18,6 +19,7 @@ from app.repositories.postgres_repos import (
 
 __all__ = [
     "AgentDecisionLogRepository",
+    "BackfillRepository",
     "CallResponseRepository",
     "CallTranscriptRepository",
     "CustomerRepository",

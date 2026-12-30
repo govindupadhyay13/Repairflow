@@ -54,8 +54,11 @@ class Settings:
     postgres_url: str
     mongodb_uri: str
     mongodb_db_name: str
+    langsmith_tracing: bool
     langsmith_api_key: str
     langsmith_project: str
+    langsmith_endpoint: str
+    langsmith_workspace_id: str
     data_dir: Path = DATA_DIR
     knowledge_base_dir: Path = KNOWLEDGE_BASE_DIR
     chroma_persist_dir: Path = CHROMA_PERSIST_DIR
@@ -102,11 +105,20 @@ def get_settings() -> Settings:
             "postgresql+psycopg://postgres:postgres@localhost:5432/repairflow",
         ).strip(),
         mongodb_uri=os.getenv("MONGODB_URI", "mongodb://localhost:27017").strip(),
-        mongodb_db_name=os.getenv("MONGODB_DB_NAME", "repairflow_ai").strip()
-        or "repairflow_ai",
+        mongodb_db_name=os.getenv("MONGODB_DB_NAME", "repairflow").strip()
+        or "repairflow",
+        langsmith_tracing=os.getenv("LANGSMITH_TRACING", "false")
+        .strip()
+        .lower()
+        in ("1", "true", "yes"),
         langsmith_api_key=os.getenv("LANGSMITH_API_KEY", "").strip(),
         langsmith_project=os.getenv("LANGSMITH_PROJECT", "repairflow-ai").strip()
         or "repairflow-ai",
+        langsmith_endpoint=os.getenv(
+            "LANGSMITH_ENDPOINT", "https://api.smith.langchain.com"
+        ).strip()
+        or "https://api.smith.langchain.com",
+        langsmith_workspace_id=os.getenv("LANGSMITH_WORKSPACE_ID", "").strip(),
     )
 
 

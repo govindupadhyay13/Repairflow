@@ -88,6 +88,12 @@ class VisitORM(Base):
         ForeignKey("technicians.technician_id", ondelete="SET NULL"),
         nullable=True,
     )
+    replaces_visit_id: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        ForeignKey("visits.visit_id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )
@@ -110,6 +116,43 @@ class WaitingListORM(Base):
     )
     queue_position: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
     waiting_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now
+    )
+
+
+class WaitingListOutreachAttemptORM(Base):
+    """PostgreSQL `waiting_list_outreach_attempts` table for idempotent backfill."""
+
+    __tablename__ = "waiting_list_outreach_attempts"
+    __table_args__ = (
+        UniqueConstraint(
+            "original_visit_id",
+            "customer_id",
+            name="uq_outreach_visit_customer",
+        ),
+    )
+
+    attempt_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    original_visit_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("visits.visit_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    customer_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("customers.customer_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    queue_position: Mapped[int] = mapped_column(Integer, nullable=False)
+    call_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    replacement_visit_id: Mapped[Optional[str]] = mapped_column(
+        String(64),
+        ForeignKey("visits.visit_id", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utc_now
     )

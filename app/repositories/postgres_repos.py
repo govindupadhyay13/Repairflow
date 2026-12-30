@@ -17,7 +17,9 @@ from app.db.postgres_models import (
     TechnicianORM,
     VisitORM,
     WaitingListORM,
+    WaitingListOutreachAttemptORM,
 )
+from app.schemas.backfill import BackfillAttempt
 from app.schemas.call import CallSession
 from app.schemas.customer import (
     ContactPreferences,
@@ -205,6 +207,7 @@ class VisitRepository:
                 booking_status=visit.booking_status.value,
                 confirmation_status=visit.confirmation_status.value,
                 assigned_technician_id=visit.technician_id,
+                replaces_visit_id=visit.replaces_visit_id,
             )
             self.session.add(record)
             self.session.flush()
@@ -217,6 +220,7 @@ class VisitRepository:
         existing.booking_status = visit.booking_status.value
         existing.confirmation_status = visit.confirmation_status.value
         existing.assigned_technician_id = visit.technician_id
+        existing.replaces_visit_id = visit.replaces_visit_id
         existing.updated_at = datetime.now(timezone.utc)
         self.session.flush()
         return existing
@@ -263,6 +267,7 @@ class VisitRepository:
             appliance_type=ApplianceType(row.appliance_type),
             booking_status=BookingStatus(row.booking_status),
             confirmation_status=ConfirmationStatus(row.confirmation_status),
+            replaces_visit_id=row.replaces_visit_id,
         )
 
 
@@ -291,6 +296,17 @@ class WaitingListRepository:
         existing.waiting_status = entry.waiting_status.value
         self.session.flush()
         return existing
+
+    def update_status(self, customer_id: str, status: WaitingListStatus) -> bool:
+        """Update waiting_status for an existing waiting-list customer."""
+        row = self.session.scalar(
+            select(WaitingListORM).where(WaitingListORM.customer_id == customer_id)
+        )
+        if row is None:
+            return False
+        row.waiting_status = status.value
+        self.session.flush()
+        return True
 
     def list_fifo(self) -> list[WaitingListEntry]:
         """Return waiting-list entries joined with customer info in FIFO order."""
@@ -399,6 +415,20 @@ class FinalScheduleRepository:
 
                 for assignment in tech_schedule.assignments:
                     start_time, end_time = assignment.time_slot.value.split("-", maxsplit=1)
+                    fk_visit_id = (
+                        None
+                        if assignment.visit_id.startswith("WAIT-")
+                        else assignment.visit_id
+                    )
+
+                    # Idempotent skip if exact same visit/slot was already committed (e.g. backfill)
+                    if fk_visit_id is not None and any(
+                        r.visit_id == fk_visit_id
+                        and r.start_time == start_time
+                        and r.end_time == end_time
+                        for r in existing_rows
+                    ):
+                        continue
 
                     for row in existing_rows:
                         if _ranges_overlap(
@@ -410,12 +440,6 @@ class FinalScheduleRepository:
                                 f"overlaps existing {row.start_time}-{row.end_time}."
                             )
 
-                    # Waiting-list synthetic visit IDs (WAIT-*) do not exist in `visits`
-                    fk_visit_id = (
-                        None
-                        if assignment.visit_id.startswith("WAIT-")
-                        else assignment.visit_id
-                    )
                     new_row = FinalScheduleORM(
                         schedule_id=f"SCH-{uuid4().hex[:10].upper()}",
                         visit_id=fk_visit_id,
@@ -451,3 +475,104 @@ class FinalScheduleRepository:
                 .order_by(FinalScheduleORM.technician_id, FinalScheduleORM.start_time)
             ).all()
         )
+
+
+class BackfillRepository:
+    """Repository for idempotent waiting-list outreach and replacement persistence."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def has_replacement_for_visit(self, original_visit_id: str) -> bool:
+        """Return True if a replacement visit already exists for original_visit_id."""
+        row = self.session.scalar(
+            select(VisitORM).where(VisitORM.replaces_visit_id == original_visit_id)
+        )
+        return row is not None
+
+    def has_contacted_customer_for_visit(
+        self, original_visit_id: str, customer_id: str
+    ) -> bool:
+        """Return True if customer_id was already contacted for original_visit_id."""
+        row = self.session.scalar(
+            select(WaitingListOutreachAttemptORM).where(
+                WaitingListOutreachAttemptORM.original_visit_id == original_visit_id,
+                WaitingListOutreachAttemptORM.customer_id == customer_id,
+            )
+        )
+        return row is not None
+
+    def record_attempt(
+        self, attempt: BackfillAttempt
+    ) -> WaitingListOutreachAttemptORM:
+        """Idempotently record a waiting-list outreach attempt."""
+        existing = self.session.scalar(
+            select(WaitingListOutreachAttemptORM).where(
+                WaitingListOutreachAttemptORM.original_visit_id
+                == attempt.original_visit_id,
+                WaitingListOutreachAttemptORM.customer_id == attempt.customer_id,
+            )
+        )
+        if existing is not None:
+            existing.outcome = attempt.outcome
+            existing.reason = attempt.reason
+            existing.call_id = attempt.call_id
+            existing.replacement_visit_id = attempt.replacement_visit_id
+            self.session.flush()
+            return existing
+
+        row = WaitingListOutreachAttemptORM(
+            attempt_id=attempt.attempt_id,
+            original_visit_id=attempt.original_visit_id,
+            customer_id=attempt.customer_id,
+            queue_position=attempt.queue_position,
+            call_id=attempt.call_id,
+            outcome=attempt.outcome,
+            reason=attempt.reason,
+            replacement_visit_id=attempt.replacement_visit_id,
+            created_at=attempt.timestamp,
+        )
+        self.session.add(row)
+        self.session.flush()
+        return row
+
+    def commit_replacement(
+        self,
+        *,
+        replacement_visit: Visit,
+        schedule_decision: ScheduleDecision,
+        attempt: BackfillAttempt,
+    ) -> None:
+        """Atomically persist replacement visit, schedule row, waiting status, and attempt."""
+        try:
+            if replacement_visit.replaces_visit_id:
+                stmt = select(VisitORM).where(
+                    VisitORM.visit_id == replacement_visit.replaces_visit_id
+                )
+                if (
+                    self.session.bind is not None
+                    and self.session.bind.dialect.name == "postgresql"
+                ):
+                    stmt = stmt.with_for_update()
+                self.session.scalar(stmt)
+                if self.has_replacement_for_visit(replacement_visit.replaces_visit_id):
+                    raise DoubleBookingError(
+                        f"Visit '{replacement_visit.replaces_visit_id}' already has a replacement."
+                    )
+            VisitRepository(self.session).upsert(replacement_visit)
+            FinalScheduleRepository(self.session).save_schedule_decision(
+                schedule_decision
+            )
+            WaitingListRepository(self.session).update_status(
+                replacement_visit.customer_id, WaitingListStatus.SCHEDULED
+            )
+            self.record_attempt(attempt)
+            self.session.flush()
+        except IntegrityError as exc:
+            self.session.rollback()
+            raise DoubleBookingError(
+                f"Concurrent or duplicate backfill replacement rejected: {exc}"
+            ) from exc
+        except Exception:
+            self.session.rollback()
+            raise

@@ -10,6 +10,7 @@ from app.db.postgres_models import (
     TechnicianORM,
     VisitORM,
     WaitingListORM,
+    WaitingListOutreachAttemptORM,
 )
 from app.db.seed import SeedSummary, seed_database
 
@@ -22,6 +23,7 @@ __all__ = [
     "TechnicianORM",
     "VisitORM",
     "WaitingListORM",
+    "WaitingListOutreachAttemptORM",
     "create_db_engine",
     "create_mongo_client",
     "create_session_factory",

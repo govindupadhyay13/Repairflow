@@ -191,13 +191,16 @@ class CallingAgent:
         self.call_logger.log_event(entry)
 
     def _finish_session(
-        self, customer: Customer, session: CallSession
+        self,
+        customer: Customer,
+        session: CallSession,
+        visit: Optional[Visit] = None,
     ) -> CallSession:
         """Persist session JSON locally and, if configured, to the database."""
         self.call_logger.save_session(session)
         if self.persistence_service is not None:
             self.last_persistence_outcome = self.persistence_service.persist_call_outcome(
-                customer, session
+                customer, session, visit=visit
             )
         return session
 

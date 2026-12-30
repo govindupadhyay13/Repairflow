@@ -6,6 +6,10 @@ from app.services.distance import (
     calculate_distance,
     rank_technicians_by_distance,
 )
+from app.services.langsmith_diagnostics import (
+    LangSmithDiagnosticReport,
+    diagnose_langsmith_config,
+)
 from app.services.llm_client import DetailExtractor, LangChainDetailExtractor
 from app.services.persistence_service import PersistenceOutcome, PersistenceService
 from app.services.rag_service import (
@@ -25,12 +29,14 @@ __all__ = [
     "DetailExtractor",
     "KnowledgeRetriever",
     "LangChainDetailExtractor",
+    "LangSmithDiagnosticReport",
     "PersistenceOutcome",
     "PersistenceService",
     "RankedTechnician",
     "SimulatedTelephonyProvider",
     "TelephonyProvider",
     "calculate_distance",
+    "diagnose_langsmith_config",
     "load_knowledge_documents",
     "rank_technicians_by_distance",
     "split_knowledge_documents",

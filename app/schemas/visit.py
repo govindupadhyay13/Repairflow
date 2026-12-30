@@ -70,3 +70,8 @@ class Visit(BaseModel):
     confirmation_status: ConfirmationStatus = Field(
         ..., description="Customer confirmation status."
     )
+    replaces_visit_id: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        description="Original vacant visit ID replaced by this appointment.",
+    )
