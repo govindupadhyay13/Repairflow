@@ -1,6 +1,6 @@
 # RepairFlow AI
 
-RepairFlow AI is a multi-agent appliance repair coordination system built with Python, Pydantic v2, LangChain, LangGraph, PostgreSQL, MongoDB, and ChromaDB.
+RepairFlow AI is a multi-agent appliance repair coordination system built with Python, Pydantic v2, LangChain, LangGraph, PostgreSQL and MongoDB.
 
 ## Problem Statement
 
