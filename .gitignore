@@ -33,12 +33,16 @@ env/
 
 # Testing & Coverage
 .pytest_cache/
+.hypothesis/
 .coverage
 htmlcov/
 
-# Runtime logs & local vector store
+# Runtime logs & local databases / vector store
 logs/
 data/chroma_db/
+*.db
+*.sqlite
+*.sqlite3
 
 # IDEs
 .vscode/

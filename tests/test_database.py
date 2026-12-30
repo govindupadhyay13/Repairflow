@@ -89,6 +89,17 @@ class _InMemoryCollection:
             raise RuntimeError("Simulated MongoDB write failure")
         self.docs.append(dict(doc))
 
+    def find_one(self, filter_doc: dict[str, Any]) -> dict[str, Any] | None:
+        for existing in self.docs:
+            if all(existing.get(k) == v for k, v in filter_doc.items()):
+                return dict(existing)
+        return None
+
+    def count_documents(self, filter_doc: dict[str, Any]) -> int:
+        if not filter_doc:
+            return len(self.docs)
+        return sum(1 for d in self.docs if all(d.get(k) == v for k, v in filter_doc.items()))
+
     def replace_one(
         self, filter_doc: dict[str, Any], replacement: dict[str, Any], upsert: bool = False
     ) -> None:
@@ -563,3 +574,65 @@ def test_agents_integrate_with_persistence_service(
     assert kb_agent.last_persistence_outcome is not None
     assert kb_agent.last_persistence_outcome.fully_persisted is True
     assert len(HumanEscalationRepository(mongo_db).find_all()) == 1
+
+
+def test_seed_demo_data_idempotent_and_consistent(pg_session_factory, tmp_path) -> None:
+    """Demo seeding populates all PostgreSQL & MongoDB scenarios idempotently."""
+    from app.db.seed_demo_data import seed_demo_mongodb, seed_demo_postgres
+    from app.frontend.db_viewer import fetch_database_snapshot
+    from app.repositories import BackfillRepository
+
+    mongo_db = _InMemoryMongoDB()
+    with pg_session_factory() as session:
+        pg1 = seed_demo_postgres(session, service_date=date(2026, 12, 30))
+        pg2 = seed_demo_postgres(session, service_date=date(2026, 12, 30))
+    assert pg1 == pg2
+    assert pg1 == {
+        "customers": 14,
+        "technicians": 3,
+        "visits": 11,
+        "waiting_list": 4,
+        "call_responses": 11,
+        "final_schedule": 4,
+        "outreach_attempts": 1,
+    }
+
+    mg1 = seed_demo_mongodb(mongo_db, service_date=date(2026, 12, 30))
+    mg2 = seed_demo_mongodb(mongo_db, service_date=date(2026, 12, 30))
+    assert mg1 == mg2
+    assert mg1 == {
+        "call_transcripts": 11,
+        "extracted_details": 6,
+        "agent_decision_logs": 6,
+        "human_escalations": 2,
+    }
+
+    # Verify cross-DB consistency: CUST-009 opt-out, VIS-007 replacement, open escalations
+    with pg_session_factory() as session:
+        assert CustomerRepository(session).get("CUST-009").contact_preferences.voice_call_opt_out is True
+        assert BackfillRepository(session).has_replacement_for_visit("VIS-007") is True
+
+    escalations = HumanEscalationRepository(mongo_db).find_all(escalation_status="open")
+    assert len(escalations) == 2
+    assert all(e["escalation_reason"] for e in escalations)
+
+    # Verify live DB viewer against a seeded SQLite file
+    db_file = tmp_path / "viewer_demo.db"
+    url = f"sqlite:///{db_file.as_posix()}"
+    eng = create_db_engine(url)
+    init_db(eng)
+    fac = create_session_factory(eng)
+    with fac() as session:
+        seed_demo_postgres(session, service_date=date(2026, 12, 30))
+    eng.dispose()
+
+    snap_all = fetch_database_snapshot(postgres_url=url, mongodb_uri="mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=200")
+    assert snap_all.postgres_connected is True
+    assert len(snap_all.customers) == 14
+    assert len(snap_all.visits) == 11
+    assert len(snap_all.final_schedule) == 4
+
+    snap_filtered = fetch_database_snapshot(customer_filter="CUST-101", postgres_url=url, mongodb_uri="mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=200")
+    assert len(snap_filtered.customers) == 1
+    assert snap_filtered.customers[0]["customer_id"] == "CUST-101"
+    assert snap_filtered.visits[0]["replaces_visit_id"] == "VIS-007"

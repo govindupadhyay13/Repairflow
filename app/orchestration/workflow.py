@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime
 from typing import Any, Callable, Optional
 from zoneinfo import ZoneInfo
@@ -13,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
-from app.agents.calling_agent import CallingAgent
+from app.agents.calling_agent import CallingAgent, OUTCOME_MESSAGES, _is_opt_out
 from app.agents.decision_agent import DecisionAgent, SAFETY_KEYWORDS
 from app.agents.detail_agent import DetailAgent
 from app.agents.knowledge_agent import KnowledgeAgent, KnowledgeAnswerGenerator
@@ -26,15 +27,17 @@ from app.repositories.mongo_repos import (
     HumanEscalationRepository,
 )
 from app.schemas.backfill import BackfillOutcomeStatus
-from app.schemas.customer import Customer
+from app.schemas.customer import Customer, Language
 from app.schemas.decision import AllocationStatus, CustomerInteractionInput
+from app.schemas.details import RepairDetails
 from app.schemas.graph_state import (
     HumanDecision,
     HumanDecisionAction,
     RepairGraphState,
 )
 from app.schemas.state import CallStatus, ConversationTurn, CustomerChoice
-from app.schemas.visit import BookingStatus, ConfirmationStatus
+from app.schemas.technician import Technician
+from app.schemas.visit import BookingStatus, ConfirmationStatus, TimeSlot, Visit
 from app.services.call_logger import CallLogger
 from app.services.llm_client import DetailExtractor
 from app.services.persistence_service import PersistenceOutcome, PersistenceService
@@ -127,6 +130,103 @@ def _record_persistence(
         "errors": list(outcome.errors),
     }
     return [entry], list(outcome.errors)
+
+
+_NOT_HOME_PHRASES = (
+    "not at home",
+    "not be home",
+    "not home",
+    "won't be home",
+    "wont be home",
+    "away from home",
+    "out of town",
+    "ghar par nahi",
+    "ghar pe nahi",
+)
+
+
+def _is_not_home_without_slot(
+    customer_msg: str,
+    details: RepairDetails,
+    intent_revised: bool,
+) -> bool:
+    """Return True when a confirmed customer says they are not home and gives no new slot."""
+    if details.preferred_time_slot:
+        return False
+    lower = customer_msg.lower()
+    if any(phrase in lower for phrase in _NOT_HOME_PHRASES):
+        return True
+    return intent_revised and details.intent_revision == CustomerChoice.RESCHEDULE
+
+
+def _normalize_requested_slot(
+    slot_text: Optional[str], raw_message: str = ""
+) -> Optional[TimeSlot]:
+    """Map exact TimeSlot values or common 12h/24h time ranges to TimeSlot."""
+    combined = f"{slot_text or ''} {raw_message}".lower()
+    for slot in TimeSlot:
+        if slot.value in combined:
+            return slot
+    patterns: tuple[tuple[str, TimeSlot], ...] = (
+        (r"\b(?:9|09)(?::00)?\s*(?:am)?\s*(?:-|to)\s*11(?::00)?\s*(?:am)?\b", TimeSlot.MORNING_EARLY),
+        (r"\b11(?::00)?\s*(?:am)?\s*(?:-|to)\s*(?:1|01|13)(?::00)?\s*(?:pm)?\b", TimeSlot.MORNING_LATE),
+        (r"\b(?:1|01|13)(?::00)?\s*(?:pm)?\s*(?:-|to)\s*(?:3|03|15)(?::00)?\s*(?:pm)?\b", TimeSlot.MIDDAY),
+        (r"\b(?:2|02|14)(?::00)?\s*(?:pm)?\s*(?:-|to)\s*(?:4|04|16)(?::00)?\s*(?:pm)?\b", TimeSlot.AFTERNOON),
+        (r"\b(?:4|04|16)(?::00)?\s*(?:pm)?\s*(?:-|to)\s*(?:6|06|18)(?::00)?\s*(?:pm)?\b", TimeSlot.EVENING_EARLY),
+        (r"\b(?:6|06|18)(?::00)?\s*(?:pm)?\s*(?:-|to)\s*(?:8|08|20)(?::00)?\s*(?:pm)?\b", TimeSlot.EVENING_LATE),
+    )
+    for pat, slot in patterns:
+        if re.search(pat, combined):
+            return slot
+    return None
+
+
+_VAGUE_TIME_PHRASES = (
+    "after lunch",
+    "before lunch",
+    "sometime",
+    "anytime",
+    "any time",
+    "whenever",
+    "later",
+    "baad mein",
+    "dopahar",
+)
+
+
+def _has_vague_time_without_concrete_slot(
+    slot_text: Optional[str], raw_message: str
+) -> bool:
+    """Return True when customer gives a vague time (e.g. 'after lunch') without a concrete slot."""
+    if _normalize_requested_slot(slot_text, raw_message) is not None:
+        return False
+    combined = f"{slot_text or ''} {raw_message}".lower()
+    return any(phrase in combined for phrase in _VAGUE_TIME_PHRASES)
+
+
+def get_slot_availability(
+    visit: Visit,
+    technicians: list[Technician],
+    existing_visits: Optional[list[Visit]] = None,
+) -> tuple[list[TimeSlot], list[TimeSlot]]:
+    """Return (available_slots, booked_or_unavailable_slots) for visit's appliance."""
+    eligible = [t for t in technicians if visit.appliance_type in t.skills]
+    booked_by_others = {
+        v.preferred_slot
+        for v in (existing_visits or [])
+        if v.visit_id != visit.visit_id
+        and v.appointment_date == visit.appointment_date
+        and v.appliance_type == visit.appliance_type
+        and v.booking_status in (BookingStatus.CONFIRMED, BookingStatus.SCHEDULED)
+    }
+    available_set: set[TimeSlot] = set()
+    for tech in eligible:
+        for slot in tech.available_slots:
+            if slot not in booked_by_others:
+                available_set.add(slot)
+    available = [s for s in TimeSlot if s in available_set]
+    booked = [s for s in TimeSlot if s not in available_set]
+    return available, booked
 
 
 def build_repairflow_graph(
@@ -316,6 +416,59 @@ def build_repairflow_graph(
                 "execution_history": ["detail_node"],
             }
 
+        if _is_opt_out(customer_msg):
+            now = effective_now()
+            lang = (
+                call_session.selected_language
+                if call_session is not None and call_session.selected_language is not None
+                else Language.ENGLISH
+            )
+            opt_out_reply = OUTCOME_MESSAGES[(lang, CustomerChoice.OPT_OUT)]
+            updated_customer = (
+                customer.model_copy(
+                    update={
+                        "contact_preferences": customer.contact_preferences.model_copy(
+                            update={"voice_call_opt_out": True}
+                        )
+                    }
+                )
+                if customer is not None
+                else None
+            )
+            if call_session is not None:
+                call_session.call_status = CallStatus.OPTED_OUT
+                call_session.customer_choice = CustomerChoice.OPT_OUT
+                call_session.ended_at = now
+            repair_state.call_status = CallStatus.OPTED_OUT
+            repair_state.customer_choice = CustomerChoice.OPT_OUT
+            turns = [
+                ConversationTurn(role="customer", content=customer_msg, timestamp=now),
+                ConversationTurn(role="assistant", content=opt_out_reply, timestamp=now),
+            ]
+            p_entries: list[dict[str, Any]] = []
+            p_errors: list[str] = []
+            if (
+                persistence_service is not None
+                and updated_customer is not None
+                and call_session is not None
+            ):
+                p_out = persistence_service.persist_call_outcome(
+                    updated_customer, call_session, visit=state.get("visit")
+                )
+                p_entries, p_errors = _record_persistence(p_out, "opt_out")
+            return {
+                "message_cursor": len(messages),
+                "customer": updated_customer,
+                "call_session": call_session,
+                "repair_state": repair_state,
+                "conversation_history": turns,
+                "workflow_status": "opted_out",
+                "human_escalation_required": False,
+                "persistence_outcomes": p_entries,
+                "errors": p_errors,
+                "execution_history": ["detail_node"],
+            }
+
         previous_details = state.get("repair_details")
         result = detail_agent.process_turn(
             state=repair_state,
@@ -355,6 +508,63 @@ def build_repairflow_graph(
         updated_visit = state.get("visit")
         if (
             updated_visit is not None
+            and _is_not_home_without_slot(
+                customer_msg, result.repair_details, result.intent_revised
+            )
+        ):
+            now = effective_now()
+            lang = (
+                call_session.selected_language
+                if call_session is not None and call_session.selected_language is not None
+                else Language.ENGLISH
+            )
+            cancel_notice = (
+                "Aap ghar par nahi honge, isliye kal ki repair visit cancel kar di gayi hai. "
+                "Technician nahi bheja jayega. Namaste."
+                if lang == Language.HINDI
+                else "Since you will not be at home, your repair appointment for tomorrow has been cancelled. "
+                "No technician will be dispatched. Goodbye."
+            )
+            updated_visit = updated_visit.model_copy(
+                update={
+                    "confirmation_status": ConfirmationStatus.DECLINED,
+                    "booking_status": BookingStatus.CANCELLED,
+                }
+            )
+            if call_session is not None:
+                call_session.customer_choice = CustomerChoice.CANCEL
+                call_session.ended_at = now
+            result.state.customer_choice = CustomerChoice.CANCEL
+            cancel_turns = [
+                ConversationTurn(role="customer", content=customer_msg, timestamp=now),
+                ConversationTurn(role="assistant", content=cancel_notice, timestamp=now),
+            ]
+            if persistence_service is not None and customer is not None and call_session is not None:
+                p_out = persistence_service.persist_call_outcome(
+                    customer, call_session, visit=updated_visit
+                )
+                extra_entries, extra_errors = _record_persistence(p_out, "cancel_not_home")
+                p_entries.extend(extra_entries)
+                errors.extend(extra_errors)
+            return {
+                "message_cursor": len(messages),
+                "visit": updated_visit,
+                "call_session": call_session,
+                "repair_state": result.state,
+                "detail_result": result,
+                "repair_details": result.repair_details,
+                "conversation_history": cancel_turns,
+                "workflow_status": "cancelled_not_home",
+                "human_escalation_required": False,
+                "human_escalation_reason": None,
+                "human_escalation_source": None,
+                "persistence_outcomes": p_entries,
+                "errors": errors,
+                "execution_history": ["detail_node"],
+            }
+
+        if (
+            updated_visit is not None
             and result.intent_revised
             and result.state.customer_choice == CustomerChoice.RESCHEDULE
         ):
@@ -364,6 +574,60 @@ def build_repairflow_graph(
                     "booking_status": BookingStatus.RESCHEDULED,
                 }
             )
+
+        technicians = list(state.get("technicians") or [])
+        if updated_visit is not None and technicians and not escalate:
+            requested_slot = _normalize_requested_slot(
+                result.repair_details.preferred_time_slot, customer_msg
+            )
+            avail_slots, _ = get_slot_availability(
+                updated_visit, technicians, list(state.get("visits") or [])
+            )
+            alt_str = ", ".join(s.value for s in avail_slots)
+
+            if requested_slot is not None and avail_slots and requested_slot not in avail_slots:
+                slot_msg = (
+                    f"The {requested_slot.value} slot is already booked. "
+                    f"Available slots are: {alt_str}. Please choose an alternate slot."
+                )
+            elif (
+                result.repair_details.needs_clarification
+                and "preferred_time_slot" in result.repair_details.missing_fields
+            ) or _has_vague_time_without_concrete_slot(
+                result.repair_details.preferred_time_slot, customer_msg
+            ):
+                slot_msg = (
+                    f"Could you please choose a specific time slot? Available slots are: {alt_str}."
+                    if alt_str
+                    else "Could you please specify a preferred time slot (e.g., 14:00-16:00)?"
+                )
+            else:
+                slot_msg = ""
+
+            if slot_msg:
+                updated_details = result.repair_details.model_copy(
+                    update={
+                        "preferred_time_slot": None,
+                        "needs_clarification": True,
+                        "missing_fields": sorted(
+                            set(result.repair_details.missing_fields) | {"preferred_time_slot"}
+                        ),
+                        "clarification_reason": slot_msg,
+                    }
+                )
+                result = result.model_copy(
+                    update={
+                        "repair_details": updated_details,
+                        "response_text": slot_msg,
+                        "is_complete": False,
+                    }
+                )
+                if new_turns and new_turns[-1].role == "assistant":
+                    new_turns[-1] = ConversationTurn(
+                        role="assistant",
+                        content=slot_msg,
+                        timestamp=new_turns[-1].timestamp,
+                    )
 
         return {
             "message_cursor": cursor + 1,

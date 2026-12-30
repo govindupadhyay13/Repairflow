@@ -9,11 +9,24 @@ import pytest
 
 TEST_PG_URL = os.getenv("REPAIRFLOW_TEST_POSTGRES_URL", "").strip()
 
+
+def _is_isolated_test_pg_url(url: str) -> bool:
+    if not url:
+        return False
+    from sqlalchemy.engine.url import make_url
+
+    db_name = (make_url(url).database or "").lower()
+    return "test" in db_name and db_name not in {"repairflow", "postgres"}
+
+
 pytestmark = [
     pytest.mark.live_postgres,
     pytest.mark.skipif(
-        not TEST_PG_URL,
-        reason="REPAIRFLOW_TEST_POSTGRES_URL not set; skipping live PostgreSQL tests.",
+        not _is_isolated_test_pg_url(TEST_PG_URL),
+        reason=(
+            "REPAIRFLOW_TEST_POSTGRES_URL must point to an isolated test database "
+            "(name containing 'test', e.g. repairflow_test); skipping destructive live PostgreSQL tests."
+        ),
     ),
 ]
 

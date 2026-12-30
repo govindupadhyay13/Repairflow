@@ -50,10 +50,28 @@ class OfflineDemoExtractor:
                     break
 
         slot = previous_details.preferred_time_slot if previous_details else None
-        for candidate in ("09:00-11:00", "11:00-13:00", "13:00-15:00", "15:00-17:00", "17:00-19:00"):
+        for candidate in ("09:00-11:00", "11:00-13:00", "13:00-15:00", "14:00-16:00", "15:00-17:00", "16:00-18:00", "17:00-19:00", "18:00-20:00"):
             if candidate in lower:
                 slot = candidate
                 break
+        if slot is None:
+            for phrase, mapped in (
+                ("1:00pm - 3pm", "13:00-15:00"),
+                ("1pm - 3pm", "13:00-15:00"),
+                ("1pm-3pm", "13:00-15:00"),
+                ("1pm to 3pm", "13:00-15:00"),
+                ("2pm - 4pm", "14:00-16:00"),
+                ("2pm-4pm", "14:00-16:00"),
+                ("2pm to 4pm", "14:00-16:00"),
+            ):
+                if phrase in lower:
+                    slot = mapped
+                    break
+        if slot is None:
+            for word, label in (("morning", "Morning"), ("afternoon", "Afternoon"), ("evening", "Evening")):
+                if word in lower:
+                    slot = label
+                    break
 
         missing: list[str] = []
         if not problem:

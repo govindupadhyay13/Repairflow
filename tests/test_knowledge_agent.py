@@ -310,3 +310,48 @@ def test_multiple_retrieved_chunks_from_different_documents() -> None:
     assert result.requires_human is False
     assert result.sources == ["faq.md", "price_list.md"]
     assert len(result.retrieved_chunks) == 2
+
+
+def test_unrelated_product_price_declines_without_human_escalation() -> None:
+    """11. Price query for an unrelated product informs customer directly without escalating."""
+    retriever = _MockRetriever([])
+    generator = _MockGenerator(
+        KnowledgeAgentAnswer(answer="Should not be called", is_grounded=True)
+    )
+    agent = KnowledgeAgent(retriever=retriever, generator=generator, similarity_threshold=0.65)
+
+    result = agent.answer_question("What is the price of laptop screen repair?")
+
+    assert generator.called is False
+    assert result.answered is True
+    assert result.requires_human is False
+    assert result.escalation_reason is None
+    assert "do not offer" in result.answer.lower()
+
+
+def test_unrelated_product_with_ungrounded_llm_still_declines_without_escalation() -> None:
+    """12. Unrelated product query with ungrounded LLM output still avoids human escalation."""
+    retriever = _MockRetriever(
+        [
+            RetrievedChunk(
+                content="Control Board (PCB) Repair: Starting at ₹1,500.",
+                source="price_list.md",
+                score=0.71,
+                chunk_index=3,
+            )
+        ]
+    )
+    generator = _MockGenerator(
+        KnowledgeAgentAnswer(
+            answer="Not in KB.",
+            is_grounded=False,
+            escalation_reason="No phone repair price.",
+        )
+    )
+    agent = KnowledgeAgent(retriever=retriever, generator=generator, similarity_threshold=0.65)
+
+    result = agent.answer_question("How much is phone screen replacement?")
+
+    assert result.answered is True
+    assert result.requires_human is False
+    assert "do not offer" in result.answer.lower()

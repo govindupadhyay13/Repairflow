@@ -1,6 +1,6 @@
 # RepairFlow AI
 
-RepairFlow AI is a multi-agent appliance repair coordination system built with Python, Pydantic v2, LangChain, LangGraph, PostgreSQL and MongoDB.
+RepairFlow AI is a multi-agent appliance repair coordination system built with Python, Pydantic v2, LangChain, LangGraph, PostgreSQL, MongoDB, and ChromaDB.
 
 ## Problem Statement
 
@@ -40,6 +40,8 @@ The LangGraph workflow (`app/orchestration/workflow.py`) coordinates five specia
 
 ```text
 repairflow-ai/
+  .streamlit/
+    config.toml
   alembic/
     env.py
     versions/
@@ -62,6 +64,12 @@ repairflow-ai/
       postgres_models.py
       queries.py
       seed.py
+      seed_demo_data.py
+    frontend/
+      __init__.py
+      db_viewer.py
+      simulator_service.py
+      streamlit_app.py
     orchestration/
       __init__.py
       backfill.py
@@ -122,6 +130,7 @@ repairflow-ai/
     test_decision_agent.py
     test_detail_agent.py
     test_e2e_integration.py
+    test_frontend_service.py
     test_knowledge_agent.py
     test_langgraph_workflow.py
     test_live_mongodb.py
@@ -167,6 +176,10 @@ repairflow-ai/
    ```bash
    python -m app.db.seed
    ```
+3. Seed interconnected PostgreSQL + MongoDB demo records across all scenarios (idempotent):
+   ```bash
+   python -m app.db.seed_demo_data
+   ```
 
 ## Running the Application & CLI Demos
 
@@ -186,6 +199,16 @@ repairflow-ai/
   ```
 - **Interactive terminal prompts:** Add `--interactive` to enter IVR responses, customer messages, and human operator actions interactively.
 
+## Running the Call Simulator Frontend (Streamlit)
+
+Start the browser-based call simulation interface:
+
+```bash
+streamlit run app/frontend/streamlit_app.py
+```
+
+The interface supports deterministic offline simulation (mocked LLM doubles) and live Gemini execution across confirmation, waiting-list backfill, and safety escalation scenarios.
+
 ## Running Tests
 
 - **Unit & mocked integration tests** (SQLite + in-memory doubles, no live DBs required):
@@ -193,7 +216,7 @@ repairflow-ai/
   python -m pytest -v
   ```
 - **Full suite including live PostgreSQL & live MongoDB integration tests**:
-  Set `REPAIRFLOW_TEST_POSTGRES_URL` and `REPAIRFLOW_TEST_MONGODB_URI` in your shell, then run:
+  Set `REPAIRFLOW_TEST_POSTGRES_URL` to an **isolated test database** (name must contain `test`, e.g. `repairflow_test`) and `REPAIRFLOW_TEST_MONGODB_URI` in your shell, then run:
   ```bash
   python -m pytest -v
   ```
@@ -203,4 +226,4 @@ repairflow-ai/
 
 - **Simulated Telephony:** Outbound calls use `SimulatedTelephonyProvider` (`app/services/telephony_simulator.py`) rather than live Twilio telephony.
 - **Distance & Travel Time:** Technician ranking uses Haversine straight-line distance and a fixed configurable travel buffer rather than live road-traffic routing APIs.
-- **No HTTP/Frontend Layer:** Execution is via Python APIs (`RepairFlowApplication`) and CLI (`app/orchestration/cli_demo.py`); no REST webhook server or frontend UI is included.
+- **No Production REST API or Webhook Server:** The project includes a Streamlit-based frontend for simulating and monitoring repair-call workflows. However, a production-ready REST API and external platform webhook integration have not been implemented. These remain proposed integration points for deployment with an external service platform.

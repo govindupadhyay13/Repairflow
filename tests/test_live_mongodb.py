@@ -24,8 +24,10 @@ def test_live_mongodb_indexes_and_repositories() -> None:
     from app.schemas import CallSession, CallStatus
 
     client = create_mongo_client(TEST_MONGO_URI)
+    test_db_name = "repairflow_ai_test"
+    assert "test" in test_db_name
     try:
-        db = get_mongo_database(client, db_name="repairflow_ai_test")
+        db = get_mongo_database(client, db_name=test_db_name)
         ensure_mongo_indexes(db)
 
         transcript_repo = CallTranscriptRepository(db)

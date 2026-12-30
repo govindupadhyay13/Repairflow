@@ -19,10 +19,10 @@ LANGSMITH_ENDPOINT=https://api.smith.langchain.com
 Customer confirms tomorrow's visit, provides complete repair details, and receives a valid technician assignment:
 
 ```bash
-python -m app.orchestration.cli_demo --scenario success --live-llm
+python -m app.orchestration.cli_demo --scenario success --mode live-llm
 ```
 
-*(Omit `--live-llm` to run with deterministic local doubles without calling Gemini.)*
+*(Use `--mode deterministic` to run offline without calling Gemini. Note: `--mode live-llm` uses in-memory checkpointing and does not persist to PostgreSQL or MongoDB; use `--mode integrated` for full DB persistence.)*
 
 ### Trace B: Failed / Escalated Execution
 

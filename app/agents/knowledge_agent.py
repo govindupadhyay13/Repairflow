@@ -25,6 +25,73 @@ UNAVAILABLE_MESSAGE = (
     "I am escalating your question to a human support specialist."
 )
 
+UNRELATED_SERVICE_MESSAGE = (
+    "We do not offer or service that product/service. "
+    "We only provide repair services for supported home appliances "
+    "(Washing Machine, Refrigerator, Air Conditioner, Microwave, Dishwasher, Water Purifier, and Television)."
+)
+
+SUPPORTED_PRODUCT_KEYWORDS: tuple[str, ...] = (
+    "washing machine",
+    "washer",
+    "refrigerator",
+    "fridge",
+    "air conditioner",
+    "ac ",
+    "ac?",
+    "microwave",
+    "dishwasher",
+    "water purifier",
+    "ro ",
+    "television",
+    "tv ",
+    "tv?",
+    "appliance",
+    "warranty",
+    "appointment",
+    "visit",
+    "reschedule",
+    "cancel",
+    "payment",
+    "upi",
+    "technician",
+    "bengaluru",
+)
+
+UNRELATED_PRODUCT_KEYWORDS: tuple[str, ...] = (
+    "laptop",
+    "computer",
+    "desktop",
+    "mobile",
+    "smartphone",
+    "iphone",
+    "phone",
+    "tablet",
+    "ipad",
+    "car ",
+    "car?",
+    "bike",
+    "scooter",
+    "vehicle",
+    "plumbing",
+    "plumber",
+    "carpenter",
+    "furniture",
+    "sofa",
+    "painting",
+    "printer",
+    "camera",
+    "watch",
+)
+
+
+def _is_unrelated_product_query(question: str) -> bool:
+    """Return True when question asks about an explicitly unrelated product/service."""
+    lower = f" {question.lower()} "
+    if any(kw in lower for kw in SUPPORTED_PRODUCT_KEYWORDS):
+        return False
+    return any(kw in lower for kw in UNRELATED_PRODUCT_KEYWORDS)
+
 
 class KnowledgeAnswerGenerator(Protocol):
     """Protocol for generating a grounded answer from retrieved chunks."""
@@ -154,6 +221,15 @@ class KnowledgeAgent:
             chunk for chunk in retrieved if chunk.score >= self.similarity_threshold
         ]
         if not relevant_chunks:
+            if _is_unrelated_product_query(cleaned_question):
+                return KnowledgeAgentResult(
+                    question=cleaned_question,
+                    answer=UNRELATED_SERVICE_MESSAGE,
+                    answered=True,
+                    requires_human=False,
+                    escalation_reason=None,
+                    sources=[],
+                )
             return KnowledgeAgentResult(
                 question=cleaned_question,
                 answer=UNAVAILABLE_MESSAGE,
@@ -184,6 +260,16 @@ class KnowledgeAgent:
             )
 
         if not generated.is_grounded:
+            if _is_unrelated_product_query(cleaned_question):
+                return KnowledgeAgentResult(
+                    question=cleaned_question,
+                    answer=UNRELATED_SERVICE_MESSAGE,
+                    answered=True,
+                    requires_human=False,
+                    escalation_reason=None,
+                    sources=[],
+                    retrieved_chunks=relevant_chunks,
+                )
             result = KnowledgeAgentResult(
                 question=cleaned_question,
                 answer=generated.answer or UNAVAILABLE_MESSAGE,
